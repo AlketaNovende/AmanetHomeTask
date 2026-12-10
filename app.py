@@ -59,6 +59,12 @@ def suggest(text, matched_phrase):
         if re.search(pattern, text, re.IGNORECASE):
             return {"topic": topic, "draft": draft}
 
+    if matched_phrase.lower() == "#newbaby":
+        return {
+            "topic": "New baby hashtag",
+            "draft": "Thanks for sharing. Could you tell me a little more about this?",
+        }
+
     return {
         "topic": "General",
         "draft": (
