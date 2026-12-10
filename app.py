@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 from urllib.request import urlopen
+from itertools import zip_longest
 
 PUBLIC = Path(__file__).resolve().parent / "public"
 SEARCH_URL = "https://api.bsky.app/xrpc/app.bsky.feed.searchPosts"
@@ -68,7 +69,8 @@ def suggest(text, matched_phrase):
 
 
 def search(terms):
-    results_by_author = {}
+    seen_authors = set()
+    results_by_term = []
 
     for term in terms:
         phrase = " ".join(term.split()).strip('"')
@@ -88,32 +90,43 @@ def search(terms):
         with urlopen(f"{SEARCH_URL}?{params}", timeout=6) as response:
             posts = json.load(response)["posts"]
 
-        accepted = 0
+        term_results = []
+
         for post in posts:
             author = post["author"]
             author_id = author["did"]
             text = post["record"].get("text", "").strip()
             match = re.search(pattern, text, re.IGNORECASE)
 
-            if not match or author_id in results_by_author:
+            if not match or author_id in seen_authors:
                 continue
 
             post_key = post["uri"].rsplit("/", 1)[-1]
             profile = quote(author_id, safe=":")
             post_id = quote(post_key, safe="")
-            results_by_author[author_id] = {
+
+            term_results.append({
                 "name": author.get("displayName") or author["handle"],
                 "handle": author["handle"],
                 "text": text,
                 "url": f"https://bsky.app/profile/{profile}/post/{post_id}",
                 "term": term,
                 **suggest(text, match.group()),
-            }
-            accepted += 1
-            if accepted == 10:
+            })
+            seen_authors.add(author_id)
+
+            if len(term_results) == 10:
                 break
 
-    return list(results_by_author.values())
+        results_by_term.append(term_results)
+
+    ordered_results = []
+    for row in zip_longest(*results_by_term):
+        for result in row:
+            if result is not None:
+                ordered_results.append(result)
+
+    return ordered_results
 
 
 class Handler(SimpleHTTPRequestHandler):
